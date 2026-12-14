@@ -9,6 +9,7 @@ except ImportError:
     pass
 
 import os
+from urllib.parse import quote
 from collections import Counter
 from typing import Any
 
@@ -33,6 +34,11 @@ ENG_TAGS = [f"eng-{s}" for s in FUNNEL_STAGES] + ["eng-stale"]
 LC_TAGS = ["lc-prospect", "lc-lead", "lc-paid"]
 
 
+def _seg(v: str) -> str:
+    """Pfadsegment maskieren: '/', '?', '#' in Eingaben duerfen den Gate-Pfad nicht veraendern."""
+    return quote(str(v), safe="")
+
+
 def _headers():
     return {"Authorization": f"Bearer {GATE_TOKEN}", "Content-Type": "application/json"}
 
@@ -51,14 +57,14 @@ def get_subscribers() -> list[dict]:
 
 def get_action_state(grp_tag: str) -> dict:
     with _client() as c:
-        r = c.get(f"{GATE_URL}/actions/{grp_tag}/state")
+        r = c.get(f"{GATE_URL}/actions/{_seg(grp_tag)}/state")
         r.raise_for_status()
         return r.json()
 
 
 def get_broadcast_stats(broadcast_id: int) -> dict:
     with _client() as c:
-        r = c.get(_u(f"/broadcasts/{broadcast_id}/stats"))
+        r = c.get(_u(f"/broadcasts/{int(broadcast_id)}/stats"))
         if r.status_code == 404:
             return {"_hinweis": "broadcast_not_found"}
         r.raise_for_status()
@@ -68,7 +74,7 @@ def get_broadcast_stats(broadcast_id: int) -> dict:
 def bulk_tags(email: str, add: list[str], remove: list[str]) -> dict:
     with _client() as c:
         r = c.post(
-            _u(f"/subscribers/{email}/tags/bulk"),
+            _u(f"/subscribers/{_seg(email)}/tags/bulk"),
             json={"add": add, "remove": remove},
         )
         r.raise_for_status()
@@ -77,28 +83,28 @@ def bulk_tags(email: str, add: list[str], remove: list[str]) -> dict:
 
 def set_custom_fields(email: str, fields: dict) -> dict:
     with _client() as c:
-        r = c.post(_u(f"/subscribers/{email}/custom-fields"), json=fields)
+        r = c.post(_u(f"/subscribers/{_seg(email)}/custom-fields"), json=fields)
         r.raise_for_status()
         return r.json()
 
 
 def action_prepare(grp_tag: str, body: dict) -> dict:
     with _client() as c:
-        r = c.post(f"{GATE_URL}/actions/{grp_tag}/prepare", json=body)
+        r = c.post(f"{GATE_URL}/actions/{_seg(grp_tag)}/prepare", json=body)
         r.raise_for_status()
         return r.json()
 
 
 def action_phase_transition(grp_tag: str, body: dict) -> dict:
     with _client() as c:
-        r = c.post(f"{GATE_URL}/actions/{grp_tag}/phase-transition", json=body)
+        r = c.post(f"{GATE_URL}/actions/{_seg(grp_tag)}/phase-transition", json=body)
         r.raise_for_status()
         return r.json()
 
 
 def action_cleanup(grp_tag: str, body: dict) -> dict:
     with _client() as c:
-        r = c.post(f"{GATE_URL}/actions/{grp_tag}/cleanup", json=body)
+        r = c.post(f"{GATE_URL}/actions/{_seg(grp_tag)}/cleanup", json=body)
         r.raise_for_status()
         return r.json()
 
@@ -106,8 +112,8 @@ def action_cleanup(grp_tag: str, body: dict) -> dict:
 # ----- Aggregator (clientseitig aus Subscriber-Liste) ----------------------
 
 
-def get_lifecycle_distribution() -> dict:
-    subs = get_subscribers()
+def get_lifecycle_distribution(subs: list[dict] | None = None) -> dict:
+    subs = get_subscribers() if subs is None else subs
     result = {t: 0 for t in LC_TAGS}
     for e in subs:
         for t in e.get("tags", []) or []:
@@ -117,8 +123,8 @@ def get_lifecycle_distribution() -> dict:
     return result
 
 
-def get_engagement_distribution() -> dict:
-    subs = get_subscribers()
+def get_engagement_distribution(subs: list[dict] | None = None) -> dict:
+    subs = get_subscribers() if subs is None else subs
     result = {t: 0 for t in ENG_TAGS}
     without_eng = 0
     for e in subs:
@@ -136,8 +142,8 @@ def get_engagement_distribution() -> dict:
     return result
 
 
-def get_verbundenheit_distribution() -> dict:
-    subs = get_subscribers()
+def get_verbundenheit_distribution(subs: list[dict] | None = None) -> dict:
+    subs = get_subscribers() if subs is None else subs
     counter: Counter = Counter()
     for e in subs:
         for t in e.get("tags", []) or []:
@@ -146,8 +152,8 @@ def get_verbundenheit_distribution() -> dict:
     return dict(counter)
 
 
-def get_groups_distribution() -> dict:
-    subs = get_subscribers()
+def get_groups_distribution(subs: list[dict] | None = None) -> dict:
+    subs = get_subscribers() if subs is None else subs
     counter: Counter = Counter()
     for e in subs:
         for t in e.get("tags", []) or []:
@@ -156,8 +162,8 @@ def get_groups_distribution() -> dict:
     return dict(counter)
 
 
-def list_active_actions() -> list[dict]:
-    subs = get_subscribers()
+def list_active_actions(subs: list[dict] | None = None) -> list[dict]:
+    subs = get_subscribers() if subs is None else subs
     actions: dict[str, dict] = {}
     for e in subs:
         tags = e.get("tags", []) or []
