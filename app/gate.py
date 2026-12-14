@@ -34,9 +34,12 @@ ENG_TAGS = [f"eng-{s}" for s in FUNNEL_STAGES] + ["eng-stale"]
 LC_TAGS = ["lc-prospect", "lc-lead", "lc-paid"]
 
 
-def _seg(v: str) -> str:
-    """Pfadsegment maskieren: '/', '?', '#' in Eingaben duerfen den Gate-Pfad nicht veraendern."""
-    return quote(str(v), safe="")
+def _seg(v: str, safe: str = "") -> str:
+    """Pfadsegment: '/', '?', '#' und '..' werden abgelehnt (ValueError), der Rest maskiert."""
+    s = str(v)
+    if any(ch in s for ch in "/?#") or ".." in s:
+        raise ValueError(f"ungueltiges Pfadsegment: {s!r}")
+    return quote(s, safe=safe)
 
 
 def _headers():
@@ -63,8 +66,12 @@ def get_action_state(grp_tag: str) -> dict:
 
 
 def get_broadcast_stats(broadcast_id: int) -> dict:
+    try:
+        bid = int(broadcast_id)
+    except (TypeError, ValueError):
+        return {"_hinweis": "broadcast_not_found"}
     with _client() as c:
-        r = c.get(_u(f"/broadcasts/{int(broadcast_id)}/stats"))
+        r = c.get(_u(f"/broadcasts/{bid}/stats"))
         if r.status_code == 404:
             return {"_hinweis": "broadcast_not_found"}
         r.raise_for_status()
@@ -74,7 +81,7 @@ def get_broadcast_stats(broadcast_id: int) -> dict:
 def bulk_tags(email: str, add: list[str], remove: list[str]) -> dict:
     with _client() as c:
         r = c.post(
-            _u(f"/subscribers/{_seg(email)}/tags/bulk"),
+            _u(f"/subscribers/{_seg(email, '@')}/tags/bulk"),
             json={"add": add, "remove": remove},
         )
         r.raise_for_status()
@@ -83,7 +90,7 @@ def bulk_tags(email: str, add: list[str], remove: list[str]) -> dict:
 
 def set_custom_fields(email: str, fields: dict) -> dict:
     with _client() as c:
-        r = c.post(_u(f"/subscribers/{_seg(email)}/custom-fields"), json=fields)
+        r = c.post(_u(f"/subscribers/{_seg(email, '@')}/custom-fields"), json=fields)
         r.raise_for_status()
         return r.json()
 
