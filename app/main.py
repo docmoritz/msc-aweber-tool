@@ -58,14 +58,15 @@ def healthz():
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, user: str = Depends(require_auth)):
+    subs = gate.get_subscribers()  # einmal laden statt 4x
     return templates.TemplateResponse(
         "home.html",
         {
             "request": request,
-            "lifecycle": gate.get_lifecycle_distribution(),
-            "engagement": gate.get_engagement_distribution(),
-            "verbundenheit": gate.get_verbundenheit_distribution(),
-            "aktionen": gate.list_active_actions(),
+            "lifecycle": gate.get_lifecycle_distribution(subs),
+            "engagement": gate.get_engagement_distribution(subs),
+            "verbundenheit": gate.get_verbundenheit_distribution(subs),
+            "aktionen": gate.list_active_actions(subs),
         },
     )
 
